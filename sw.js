@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rwood-cache-v1325';
+const CACHE_NAME = 'rwood-cache-v1326';
 const ASSETS = [
   './index.html',
   './manifest.json',

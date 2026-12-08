@@ -49673,9 +49673,12 @@ function navManagerToggle(view, visible){
    2. Ajouter un objet en tête du tableau CHANGELOG
    ══════════════════════════════════════════════════════ */
 
-const APP_VERSION = '6.2.17';
+const APP_VERSION = '6.2.18';
 
 const CHANGELOG = [
+  { version:'6.2.18', date:'08/12/2026', entries:[
+    { icon:'🔍', text:'Découpe : une loupe sur chaque coupe de la barre (sifflet suivi d\'une équerre, début de barre, fin avant la chute…) avec le zoom de la coupe et ses mesures sur le chant du haut et du bas' }
+  ]},
   { version:'6.2.17', date:'08/12/2026', entries:[
     { icon:'🪚', text:'Découpe : dessin des barres corrigé — une coupe d\'équerre reste droite (le biais de la pièce voisine ne déborde plus dessus), aplombs (trait rouge) et sifflets (trait bleu) toujours visibles, à la bonne place' },
     { icon:'📐', text:'Découpe : sens de chaque coupe biaise — pointe côté dessus ou côté dessous ; le calepinage respecte la vraie forme de la pièce (trapèze ou parallélogramme) et indique si la pièce est posée dessus en bas sur la barre (liseré blanc = dessus)' },
@@ -100687,8 +100690,15 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
     });
     b._f = f;
     let loupes = '';
-    b.items.forEach((it, j) => { if(!it.nest) return; const e = ext(it.L); const xm = f(it.x + e / 2);
-      loupes += `<button type="button" class="ds-loupe" style="left:${(xm / bl * 100).toFixed(2)}%" onclick="event.stopPropagation();_dsZoom(${idx},${j})" title="Comment tracer" aria-label="Comment tracer">${LOUPE}</button>`; });
+    // v6.2.18 — une loupe sur chaque coupe : début de barre (si biais), chaque jonction, fin de la dernière pièce (chute)
+    const lps = [];
+    b.items.forEach((it, j) => { const e = ext(it.L);
+      if(it.nest) lps.push([f(it.x + e / 2), j, 2]);
+      else if(j > 0 || it.L.t !== 'eq') lps.push([j > 0 ? (f(b.items[j - 1].x + b.items[j - 1].len) + f(it.x)) / 2 : f(it.x + e / 2), j, it.L.t !== 'eq' || (j > 0 && b.items[j - 1].R.t !== 'eq') ? 1 : 0]); });
+    { const l = b.items[b.items.length - 1]; if(l) lps.push([f(l.x + l.len - ext(l.R) / 2), b.items.length, l.R.t !== 'eq' ? 1 : 0]); }
+    lps.sort((p, q) => p[0] - q[0]);
+    const keep = []; lps.forEach(q => { const k = keep[keep.length - 1]; if(k && q[0] - k[0] < bl * 0.055){ if(q[2] > k[2]) keep[keep.length - 1] = q; return; } keep.push(q); });
+    keep.forEach(([xm, j]) => { loupes += `<button type="button" class="ds-loupe" style="left:${(xm / bl * 100).toFixed(2)}%" onclick="event.stopPropagation();_dsZoom(${idx},${j})" title="Voir la coupe" aria-label="Voir la coupe">${LOUPE}</button>`; });
     const restR = b.usedLen != null && b.usedLen < bl ? `<rect class="dc-rest" data-bar="${idx}" x="${f(b.usedLen)}" y="0" width="${bl - f(b.usedLen)}" height="${VH}" fill="transparent"/>` : '';
     return `<div class="ds-barw"><svg class="ds-bar" viewBox="0 0 ${bl} ${VH}" preserveAspectRatio="none">${restR}${g}</svg>${lab}${loupes}</div>`;
   }
@@ -100747,7 +100757,7 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
   let zoomData = null;
   window._dsZoom = function(idx, j){
     if(!zoomData) return; const b = zoomData.used[idx]; if(!b) return;
-    const A = b.items[j - 1], B = b.items[j]; if(!A || !B) return;
+    const A = b.items[j - 1], B = b.items[j]; if(!A || !B || !B.nest) return zoomAny(idx, j);
     const e = endOf(B.L), h = H(), Lx = ext(e), ab = e.t === 'sfd' ? Math.max(0, +e.ab || 0) : 0;
     const top = A.rdir === 'top';                  // pointe de A sur le chant du haut ?
     const x1 = A.x + A.len;                        // fin de A sur le chant « long »
@@ -100794,6 +100804,52 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
     </div>`;
     document.body.appendChild(m);
   };
+  /* v6.2.18 — loupe sur n'importe quelle coupe : fin de la pièce de gauche, trait de scie, début de la pièce de droite (ou début de barre / chute) */
+  function zoomAny(idx, j){
+    const b = zoomData.used[idx]; if(!b) return; const kerf = zoomData.kerf || 0, h = H();
+    const A = b.items[j - 1] || null, B = b.items[j] || null; if(!A && !B) return;
+    const nm = it => ((_decoupeNeed[it.ri] || {}).nm) || ('pièce ' + (b.items.indexOf(it) + 1)) ;
+    // vraies positions (mm depuis le début de la barre) sur le chant du haut (T) et du bas (B)
+    const endR = it => { const e = ext(it.R), x1 = it.x + it.len; return it.R.t === 'eq' ? { T:x1, B:x1 } : (it.rdir === 'top' ? { T:x1, B:x1 - e } : { T:x1 - e, B:x1 }); };
+    const endL = it => { const e = ext(it.L), x0 = it.x; return it.L.t === 'eq' ? { T:x0, B:x0 } : (it.ldir === 'bot' ? { T:x0 + e, B:x0 } : { T:x0, B:x0 + e }); };
+    const ra = A ? endR(A) : null, lb = B ? endL(B) : null;
+    const xs = [ra && ra.T, ra && ra.B, lb && lb.T, lb && lb.B].filter(v => v != null);
+    const c0 = Math.min(...xs), c1 = Math.max(...xs), pad = Math.max(h * 1.1, 160);
+    let x0 = c0 - pad, x9 = c1 + pad; const W = 340; let sc = W / (x9 - x0);
+    if(h * sc > 120){ sc = 120 / h; const mid = (c0 + c1) / 2, half = W / sc / 2; x0 = mid - half; x9 = mid + half; }
+    const Hh = h * sc, oy = 40, X = v => ((v - x0) * sc).toFixed(1), Y = v => (oy + v).toFixed(1);
+    const abA = A && A.R.t === 'sfd' ? (+A.R.ab || 0) * sc : 0, abB = B && B.L.t === 'sfd' ? (+B.L.ab || 0) * sc : 0;
+    const poly = (P, c) => `<path d="M${P.map(q => X(q[0]) + ' ' + Y(q[1])).join(' L')} Z" fill="${c}" stroke="#2B2118" stroke-width="1"/>`;
+    let g = '';
+    const lo = Math.max(x0, 0), hi = Math.min(x9, b.len);
+    g += `<rect x="${X(lo)}" y="${oy}" width="${((hi - lo) * sc).toFixed(1)}" height="${Hh.toFixed(1)}" fill="url(#zh)" stroke="#7A6E63" stroke-dasharray="4 3"/>`;
+    if(A){ const P = profPts(x0, x0, ra.T, ra.B, Hh, 0, abA).map(q => [q[0], q[1]]); g += poly(P.map(q => [q[0], q[1]]).map(q => q), '#F2B46B'); }
+    if(B){ const P = profPts(lb.T, lb.B, x9, x9, Hh, abB, 0); g += poly(P, '#9CC9F0'); }
+    const cc = e => e.t === 'ap' ? '#C62828' : e.t === 'eq' ? '#2B2118' : '#1565C0';
+    const cut = (xt, xb, ab, e) => `<line x1="${X(xt)}" y1="${Y(ab)}" x2="${X(xb)}" y2="${Y(Hh - ab)}" stroke="${cc(e)}" stroke-width="3" stroke-linecap="round"/>`;
+    if(A) g += cut(ra.T, ra.B, abA, A.R); if(B) g += cut(lb.T, lb.B, abB, B.L);
+    const tk = (x, yy, up) => `<line x1="${X(x)}" y1="${(+Y(yy) + (up ? -10 : 10)).toFixed(1)}" x2="${X(x)}" y2="${Y(yy)}" stroke="#2EA44F" stroke-width="2"/>`;
+    if(A){ g += tk(ra.T, 0, true) + tk(ra.B, Hh, false); } if(B){ g += tk(lb.T, 0, true) + tk(lb.B, Hh, false); }
+    const tA = A ? nm(A) : 'bout de barre', tB = B ? nm(B) : 'chute';
+    const svg = `<svg viewBox="0 0 ${W} ${(oy * 2 + Hh).toFixed(0)}" style="width:100%;height:auto;display:block;"><defs><pattern id="zh" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#E9E2D8"/><line x1="0" y1="0" x2="0" y2="8" stroke="#CFC4B5" stroke-width="3"/></pattern></defs>
+      ${g}<text x="6" y="${(oy - 14).toFixed(1)}" font-size="11" font-weight="900" fill="#7A6E63">chant du haut</text><text x="6" y="${(oy + Hh + 24).toFixed(1)}" font-size="11" font-weight="900" fill="#7A6E63">chant du bas</text>
+      <text x="8" y="${(oy + Hh / 2 + 4).toFixed(1)}" font-size="12" font-weight="900" fill="#2B2118">${escapeHtml(tA)}</text>
+      <text x="${W - 8}" y="${(oy + Hh / 2 + 4).toFixed(1)}" text-anchor="end" font-size="12" font-weight="900" fill="#2B2118">${escapeHtml(tB)}</text></svg>`;
+    const at = v => `<b>${cm(v)}</b>`;
+    const one = (lbl, e, p) => e.t === 'eq' ? `<li>${lbl} : <b>d'équerre</b> à ${at(p.T)}</li>` : `<li>${lbl} : <b>${escapeHtml(label(e))}</b> — chant du haut à ${at(p.T)}, chant du bas à ${at(p.B)}</li>`;
+    let pts = '';
+    if(A) pts += one('Fin de <b>' + escapeHtml(tA) + '</b>', A.R, ra);
+    if(A && B) pts += `<li>Trait de scie entre les deux : ${kerf ? '<b>' + String(kerf).replace('.', ',') + ' mm</b>' : 'non compté'}</li>`;
+    if(B) pts += one('Début de <b>' + escapeHtml(tB) + '</b>', B.L, lb);
+    if(!A) pts += '<li>Le biais part du bout de la barre (mesures depuis ce bout).</li>';
+    if(!B) pts += `<li>Chute : <b>${cm(b.len - Math.max(ra.T, ra.B))}</b> au plus court</li>`;
+    let m = $('modal-dsZoom'); if(m) m.remove();
+    m = document.createElement('div'); m.id = 'modal-dsZoom'; m.className = 'modal-overlay open'; m.style.zIndex = 1260;
+    m.addEventListener('click', ev => { if(ev.target === m) m.remove(); });
+    m.innerHTML = `<div class="modal"><div class="modal-header"><h2>Barre ${idx + 1} · ${escapeHtml(tA)} → ${escapeHtml(tB)}</h2><button class="modal-close" onclick="document.getElementById('modal-dsZoom').remove()">×</button></div>
+      <div class="ds-zoom">${svg}</div><ul class="ds-zpts">${pts}</ul><div class="hint" style="margin:2px 4px 0;">Mesures depuis le début de la barre, sur chaque chant (traits verts).</div></div>`;
+    document.body.appendChild(m);
+  }
   // libellé barré quand le morceau est coupé
   const _tap = window._dcTap;
   if(typeof _tap === 'function') window._dcTap = function(el){ const r = _tap.apply(this, arguments); try{ const lb = document.querySelector('#decoupeResult [data-lb="' + el.dataset.dc + '"]'); if(lb) lb.classList.toggle('c', el.classList.contains('dc-c')); }catch(e){} return r; };
