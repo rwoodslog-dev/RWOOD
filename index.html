@@ -49673,9 +49673,15 @@ function navManagerToggle(view, visible){
    2. Ajouter un objet en tête du tableau CHANGELOG
    ══════════════════════════════════════════════════════ */
 
-const APP_VERSION = '6.2.16';
+const APP_VERSION = '6.2.17';
 
 const CHANGELOG = [
+  { version:'6.2.17', date:'08/12/2026', entries:[
+    { icon:'🪚', text:'Découpe : dessin des barres corrigé — une coupe d\'équerre reste droite (le biais de la pièce voisine ne déborde plus dessus), aplombs (trait rouge) et sifflets (trait bleu) toujours visibles, à la bonne place' },
+    { icon:'📐', text:'Découpe : sens de chaque coupe biaise — pointe côté dessus ou côté dessous ; le calepinage respecte la vraie forme de la pièce (trapèze ou parallélogramme) et indique si la pièce est posée dessus en bas sur la barre (liseré blanc = dessus)' },
+    { icon:'🧊', text:'Éditeur de coupe : vue 3D de la pièce entière (dessus, sens des coupes, longueur, section)' },
+    { icon:'📏', text:'Le dernier angle d\'aplomb saisi (et son sens) est repris tout seul sur la pièce suivante' }
+  ]},
   { version:'6.2.16', date:'27/11/2026', entries:[
     { icon:'🛣️', text:'Plan de levage : si un patin empiète sur une route, un trottoir ou un parking, le plan indique de combien (en cm) et propose « Rentrer les patins juste hors voirie »' },
     { icon:'🧭', text:'Orientation de la grue : boutons − / + (1° par appui, accélère en maintenant) et molette 0–359°' },
@@ -100434,6 +100440,7 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
   .ds-sens{ display:flex; gap:6px; margin-top:8px; }
   .ds-sens button{ flex:1; border:1.5px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font:inherit; font-size:12.5px; font-weight:800; padding:7px; cursor:pointer; }
   .ds-sens button.on{ border-color:var(--wood); color:var(--wood); }
+  .ds-3d{ margin-top:10px; border:1.5px solid var(--line); border-radius:14px; background:#FBF7F1; padding:6px; }
 </style>
 <script>
 (function(){
@@ -100468,24 +100475,29 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
   function shiftOf(e, kerf){ return endOf(e).t === 'sfd' ? Math.max(kerfAlong(e, kerf), sfdRun(e) + MG()) : kerfAlong(e, kerf); }
   function kerfAlong(e, kerf){ const x = ext(e), h = bevH(e); return x > 0 ? kerf * Math.sqrt(h * h + x * x) / h : kerf; }
   function key(e){ e = endOf(e); if(e.t === 'eq') return 'eq'; if(e.t === 'ap') return 'ap' + Math.round((e.ang != null ? +e.ang : +spec.pente) * 10); if(e.t === 'sf') return 'sf' + Math.round(+e.L); return 'sfd' + Math.round(+e.L) + '-' + Math.round(+e.ab || 0); }
-  window._dsKey = (a, b) => key(a) + '|' + key(b);
+  const dkey = e => { e = endOf(e); return e.t !== 'eq' && e.d ? (e.d === 'h' ? '^' : 'v') : ''; };
+  window._dsKey = (a, b) => key(a) + dkey(a) + '|' + key(b) + dkey(b);
+  // v6.2.17 — chant de la pointe sur la barre : d = 'h' (pointe côté dessus) / 'b' (côté dessous) ; retournée (flip) = dessus en bas
+  const chantOf = (e, flip) => { e = endOf(e); if(e.t === 'eq' || !e.d) return null; return ((e.d === 'h') !== !!flip) ? 'top' : 'bot'; };
+  const dTxt = e => { e = endOf(e); return e.t !== 'eq' && e.d ? (e.d === 'h' ? '▲' : '▼') : ''; };
   const cm = mm => (Math.round(mm / 10 * 10) / 10).toString().replace('.', ',') + ' cm';
   function label(e){
     e = endOf(e);
     const s = e.s === 'r' ? ' à recevoir' : e.s === 'p' ? ' à prendre' : '';
     const nm = e.n ? ' « ' + e.n + ' »' : '';
-    if(e.t === 'ap') return 'aplomb ' + (e.ang != null ? +e.ang : +spec.pente) + '°' + nm;
-    if(e.t === 'sf') return 'sifflet ' + cm(+e.L) + s + nm;
-    if(e.t === 'sfd') return 'sifflet désabouté ' + cm(+e.L) + ' (abouts ' + cm(+e.ab || 0) + ')' + s + nm;
+    const dd = e.t !== 'eq' && e.d ? (e.d === 'h' ? ', pointe dessus' : ', pointe dessous') : '';
+    if(e.t === 'ap') return 'aplomb ' + (e.ang != null ? +e.ang : +spec.pente) + '°' + dd + nm;
+    if(e.t === 'sf') return 'sifflet ' + cm(+e.L) + s + dd + nm;
+    if(e.t === 'sfd') return 'sifflet désabouté ' + cm(+e.L) + ' (abouts ' + cm(+e.ab || 0) + ')' + s + dd + nm;
     return 'équerre';
   }
   window._dsLabel = label;
   // libellé court (listes, détail des barres)
   function short(e){
     e = endOf(e); const s = e.s === 'r' ? ' ↓' : e.s === 'p' ? ' ↑' : '';
-    if(e.t === 'ap') return '∠' + (e.ang != null ? +e.ang : +spec.pente) + '°';
-    if(e.t === 'sf') return 'sifflet ' + Math.round(+e.L / 10) + s;
-    if(e.t === 'sfd') return 'désab. ' + Math.round(+e.L / 10) + s;
+    if(e.t === 'ap') return '∠' + (e.ang != null ? +e.ang : +spec.pente) + '°' + dTxt(e);
+    if(e.t === 'sf') return 'sifflet ' + Math.round(+e.L / 10) + s + dTxt(e);
+    if(e.t === 'sfd') return 'désab. ' + Math.round(+e.L / 10) + s + dTxt(e);
     return '';
   }
   // v5.99.7 — bout d'équerre : « ∟90° » à sa place (plus de flèche seule d'un côté)
@@ -100493,8 +100505,24 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
   const shortPair = (a, b) => { const x = short(a), y = short(b); if(!x && !y) return ''; return (x ? '◀ ' + x : EQ90) + ' · ' + (y ? y + ' ▶' : EQ90); };
   const LOUPE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
 
+  /* v6.2.17 — profil de côté d'une pièce (y vers le bas : 0 = chant du haut).
+     xTL/xBL : début sur le chant du haut / du bas ; xTR/xBR : fin ; abL/abR : abouts (sifflet désabouté) */
+  function profPts(xTL, xBL, xTR, xBR, Hh, abL, abR){
+    const P = [[xTL, 0], [xTR, 0]];
+    if(abR){ P.push([xTR, abR]); P.push([xBR, Hh - abR]); P.push([xBR, Hh]); } else P.push([xBR, Hh]);
+    if(abL){ P.push([xBL, Hh]); P.push([xBL, Hh - abL]); P.push([xTL, abL]); } else P.push([xBL, Hh]);
+    return P;
+  }
+  window._dsProf = profPts;
   /* ── petite forme de la pièce (liste) ── */
   function mini(a, b, col){
+    { const W = 74, Hh = 20, k = 11, ea = endOf(a), eb = endOf(b);
+      const ab = e => e.t === 'sfd' ? 5 : 0;
+      const topL = ea.d ? ea.d === 'h' : false, topR = eb.d ? eb.d === 'h' : true;   // par défaut : départ pointe en bas, fin pointe en haut
+      const xTL = ea.t === 'eq' ? 2 : (topL ? 2 : 2 + k), xBL = ea.t === 'eq' ? 2 : (topL ? 2 + k : 2);
+      const xTR = eb.t === 'eq' ? W - 2 : (topR ? W - 2 : W - 2 - k), xBR = eb.t === 'eq' ? W - 2 : (topR ? W - 2 - k : W - 2);
+      const P = profPts(xTL, xBL, xTR, xBR, Hh - 2, ab(ea), ab(eb)).map(p => [p[0], p[1] + 2]);
+      return `<svg width="${W}" height="${Hh + 2}" viewBox="0 0 ${W} ${Hh + 2}"><path d="M${P.map(p => p[0] + ' ' + p[1]).join(' L')} Z" fill="${col}"/></svg>`; }
     const W = 74, Hh = 20, k = 11;
     const ea = endOf(a), eb = endOf(b);
     const lx = ea.t === 'eq' ? 0 : k, rx = eb.t === 'eq' ? 0 : k;
@@ -100563,15 +100591,24 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
   function tryPlaceK(bar, p, rev, kerf){
       const L = rev ? p.b : p.a, R = rev ? p.a : p.b;
       const last = bar.items[bar.items.length - 1];
-      let start = 0, nest = false, ldir = 'bot';
-      if(last){
-        const lr = last.R;
-        if(L.t !== 'eq' && key(L) === key(lr)){ nest = true; ldir = other(last.rdir); start = last.x + last.len - ext(L) + shiftOf(L, kerf); }
-        else start = last.x + last.len + kerf;
+      const fixed = !!(chantOf(L, false) || chantOf(R, false));
+      let best = null;
+      for(const flip of (fixed ? [false, true] : [false])){
+        const lc = chantOf(L, flip), rc = chantOf(R, flip);
+        let start = 0, nest = false, ldir = null;
+        if(last){
+          const lr = last.R;
+          if(L.t !== 'eq' && key(L) === key(lr) && (!lc || lc === other(last.rdir))){ nest = true; ldir = other(last.rdir); start = last.x + last.len - ext(L) + shiftOf(L, kerf); }
+          else start = last.x + last.len + kerf;
+        }
+        if(!ldir) ldir = lc || 'bot';
+        if(start + p.len > bar.len + 0.5) continue;
+        // v6.2.17 — la fin suit le sens choisi pour la pièce (trapèze possible), sinon parallélogramme comme avant
+        const rdir = (R.t === 'eq') ? 'top' : (rc || other(ldir));
+        const r = { start, nest, ldir, rdir, L, R, flip };
+        if(!best || (r.nest && !best.nest) || (r.nest === best.nest && r.start < best.start - 0.01)) best = r;
       }
-      if(start + p.len > bar.len + 0.5) return null;
-      const rdir = (R.t === 'eq') ? 'top' : other(ldir);
-      return { start, nest, ldir, rdir, L, R };
+      return best;
   }
   function placeAuto(used, bars, p, tryPlace){
       let best = null, bb = null;
@@ -100590,7 +100627,7 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
         // 1re pièce de la barre : bout biais à droite, pour que la suivante puisse s'y emboîter
         if(p.a.t !== 'eq' && p.b.t === 'eq'){ const r2 = tryPlace(bb, p, true); if(r2){ best = r2; best.rev = true; } }
       }
-      bb.items.push({ len:p.len, ri:p.ri, a:p.a, b:p.b, x:best.start, L:best.L, R:best.R, ldir:best.ldir, rdir:best.rdir, nest:best.nest, rev:!!best.rev });
+      bb.items.push({ len:p.len, ri:p.ri, a:p.a, b:p.b, x:best.start, L:best.L, R:best.R, ldir:best.ldir, rdir:best.rdir, nest:best.nest, rev:!!best.rev, flip:!!best.flip });
   }
   function finish(used, kerf){
     used.forEach(b => { if(b.overflow) return; const l = b.items[b.items.length - 1]; b.usedLen = l ? l.x + l.len : 0; b.rest = b.len - b.usedLen;
@@ -100607,35 +100644,52 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
 
   /* ── dessin d'une barre ── */
   function barSvg(b, idx, marks){
-    const VH = 46, bl = b.len;
-    const exag = e => e > 0 ? Math.max(e, bl * 0.03) : 0;
-    const abv = e => e.t === 'sfd' ? Math.max(4, Math.min(14, (+e.ab || 0) / H() * VH)) : 0;
+    const VH = 46, bl = b.len, Hh = H();
+    const abv = e => e.t === 'sfd' ? Math.max(4, Math.min(14, (+e.ab || 0) / Hh * VH)) : 0;
+    // v6.2.17 — échelle d'affichage : chaque coupe biaise garde une largeur visible (sifflet > aplomb),
+    // les longueurs droites sont resserrées d'autant ; une coupe d'équerre reste droite (plus de biais qui déborde sur la voisine)
+    const iv = [];
+    b.items.forEach(it => { const eL = ext(it.L), eR = ext(it.R), x0 = it.x, x1 = it.x + it.len;
+      if(it.L.t !== 'eq' && eL > 0) iv.push([x0, x0 + eL, it.L.t === 'ap' ? 0.035 : 0.06]);
+      if(it.R.t !== 'eq' && eR > 0) iv.push([x1 - eR, x1, it.R.t === 'ap' ? 0.035 : 0.06]); });
+    iv.sort((p, q) => p[0] - q[0]);
+    const mg = []; iv.forEach(v => { const l = mg[mg.length - 1]; if(l && v[0] <= l[1] + 1){ l[1] = Math.max(l[1], v[1]); l[2] = Math.max(l[2], v[2]); } else mg.push(v.slice()); });
+    let minSum = mg.reduce((s, v) => s + Math.max(v[1] - v[0], v[2] * bl), 0), red = 1;
+    if(minSum > bl * 0.6) red = bl * 0.6 / minSum;
+    const segs = []; let cx0 = 0;
+    mg.forEach(v => { if(v[0] > cx0) segs.push([cx0, v[0], 0]); segs.push([Math.max(cx0, v[0]), v[1], Math.max(v[1] - Math.max(cx0, v[0]), v[2] * bl * red)]); cx0 = Math.max(cx0, v[1]); });
+    if(cx0 < bl) segs.push([cx0, bl, 0]);
+    const fixedW = segs.reduce((s, g) => s + (g[2] ? g[2] : 0), 0), freeT = segs.reduce((s, g) => s + (g[2] ? 0 : g[1] - g[0]), 0), kk = freeT > 0 ? Math.max(0, bl - fixedW) / freeT : 1;
+    let acc = 0; segs.forEach(g => { g[3] = acc; g[4] = g[2] ? g[2] : (g[1] - g[0]) * kk; acc += g[4]; });
+    const sc = acc > 0 ? bl / acc : 1;
+    const f = x => { if(x <= 0) return 0; for(const g of segs){ if(x <= g[1] + 1e-6){ const t = g[1] > g[0] ? (x - g[0]) / (g[1] - g[0]) : 0; return (g[3] + t * g[4]) * sc; } } return bl; };
     let g = '', lab = '';
     b.items.forEach((it, j) => {
       const st = marks[idx + '-' + j] || 0;
       const col = PAL[it.ri % PAL.length];
-      const x0 = it.x, x1 = it.x + it.len;
-      const eL = ext(it.L), eR = ext(it.R), vL = exag(eL), vR = exag(eR), aL = abv(it.L), aR = abv(it.R);
-      // haut du départ / de la fin (vrais x), bas = décalé (biais exagéré pour être visible)
-      const tl = it.L.t === 'eq' ? x0 : (it.ldir === 'bot' ? x0 + eL : x0);
-      const bl0 = it.L.t === 'eq' ? x0 : (it.ldir === 'bot' ? tl - vL : tl + vL);
-      const tr = it.R.t === 'eq' ? x1 : (it.rdir === 'top' ? x1 : x1 - eR);
-      const br = it.R.t === 'eq' ? x1 : (it.rdir === 'top' ? tr - vR : tr + vR);
-      const P = [];
-      P.push([tl, 0]); P.push([tr, 0]);
-      if(aR){ P.push([tr, aR]); P.push([br, VH - aR]); P.push([br, VH]); } else P.push([br, VH]);
-      if(aL){ P.push([bl0, VH]); P.push([bl0, VH - aL]); P.push([tl, aL]); } else P.push([bl0, VH]);
+      const x0 = it.x, x1 = it.x + it.len, eL = ext(it.L), eR = ext(it.R), aL = abv(it.L), aR = abv(it.R);
+      // vraies positions : chant du haut / du bas au départ et à la fin
+      const xTL = it.L.t === 'eq' ? x0 : (it.ldir === 'bot' ? x0 + eL : x0), xBL = it.L.t === 'eq' ? x0 : (it.ldir === 'bot' ? x0 : x0 + eL);
+      const xTR = it.R.t === 'eq' ? x1 : (it.rdir === 'top' ? x1 : x1 - eR), xBR = it.R.t === 'eq' ? x1 : (it.rdir === 'top' ? x1 - eR : x1);
+      const P = profPts(f(xTL), f(xBL), f(xTR), f(xBR), VH, aL, aR);
       const d = 'M' + P.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + ' Z';
-      const cx = (Math.max(tl, bl0) + Math.min(tr, br)) / 2;
+      const cx = (Math.max(f(xTL), f(xBL)) + Math.min(f(xTR), f(xBR))) / 2;
       const lbl = _dqShow(it.len / 1000, false);
       const nm = (_decoupeNeed[it.ri] || {}).nm || '';
       if((it.len / bl) > 0.08) lab += `<span class="ds-lb${st === 2 ? ' c' : ''}" data-lb="${idx}-${j}" style="left:${(cx / bl * 100).toFixed(2)}%">${lbl}${nm ? `<small>${escapeHtml(nm)}</small>` : ''}</span>`;
-      g += `<g class="dc-seg${st === 1 ? ' dc-t' : st === 2 ? ' dc-c' : ''}" data-dc="${idx}-${j}" data-ri="${it.ri}" onclick="_dcTap(this)"><path class="pc" d="${d}" fill="${col}" stroke="rgba(0,0,0,.55)" stroke-width="1.2" vector-effect="non-scaling-stroke"/></g>`;
+      // trait de coupe biaise bien visible (sifflet en bleu, aplomb en rouge), dessus de la pièce repéré si son sens est choisi
+      const cut = (xa, ya, xb, yb, c) => `<path d="M${xa.toFixed(1)} ${ya} L${xb.toFixed(1)} ${yb}" stroke="${c}" stroke-width="2.6" fill="none" vector-effect="non-scaling-stroke"/>`;
+      let ex = '';
+      if(it.L.t !== 'eq') ex += cut(f(xTL), aL, f(xBL), VH - aL, it.L.t === 'ap' ? '#C62828' : '#1565C0');
+      if(it.R.t !== 'eq') ex += cut(f(xTR), aR, f(xBR), VH - aR, it.R.t === 'ap' ? '#C62828' : '#1565C0');
+      if(chantOf(it.a, false) || chantOf(it.b, false)){ const yy = it.flip ? VH - 1.6 : 1.6; ex += `<path d="M${(Math.max(f(xTL), f(xBL)) + 3).toFixed(1)} ${yy} L${(Math.min(f(xTR), f(xBR)) - 3).toFixed(1)} ${yy}" stroke="#fff" stroke-width="3" stroke-dasharray="10 6" fill="none" vector-effect="non-scaling-stroke" opacity=".95"/>`; }
+      g += `<g class="dc-seg${st === 1 ? ' dc-t' : st === 2 ? ' dc-c' : ''}" data-dc="${idx}-${j}" data-ri="${it.ri}" onclick="_dcTap(this)"><path class="pc" d="${d}" fill="${col}" stroke="rgba(0,0,0,.55)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>${ex}</g>`;
     });
+    b._f = f;
     let loupes = '';
-    b.items.forEach((it, j) => { if(!it.nest) return; const e = ext(it.L); const xm = it.x + e / 2;
+    b.items.forEach((it, j) => { if(!it.nest) return; const e = ext(it.L); const xm = f(it.x + e / 2);
       loupes += `<button type="button" class="ds-loupe" style="left:${(xm / bl * 100).toFixed(2)}%" onclick="event.stopPropagation();_dsZoom(${idx},${j})" title="Comment tracer" aria-label="Comment tracer">${LOUPE}</button>`; });
-    const restR = b.usedLen != null && b.usedLen < bl ? `<rect class="dc-rest" data-bar="${idx}" x="${b.usedLen}" y="0" width="${bl - b.usedLen}" height="${VH}" fill="transparent"/>` : '';
+    const restR = b.usedLen != null && b.usedLen < bl ? `<rect class="dc-rest" data-bar="${idx}" x="${f(b.usedLen)}" y="0" width="${bl - f(b.usedLen)}" height="${VH}" fill="transparent"/>` : '';
     return `<div class="ds-barw"><svg class="ds-bar" viewBox="0 0 ${bl} ${VH}" preserveAspectRatio="none">${restR}${g}</svg>${lab}${loupes}</div>`;
   }
 
@@ -100662,9 +100716,9 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
       if(b.overflow){ html += `<div class="card" style="border:1px solid var(--danger);margin-bottom:8px;"><strong style="color:var(--danger);">Pièce non plaçable :</strong> ${_fmtM(b.items[0].len / 1000)} — plus assez de barres en stock.</div>`; return; }
       totalChute += b.rest; totalLen += b.len; totalSaved += b.saved;
       const grp = {};
-      b.items.forEach(it => { const k = it.len + '|' + window._dsKey(it.a, it.b) + '|' + ((_decoupeNeed[it.ri] || {}).nm || ''); (grp[k] = grp[k] || { n:0, it }).n++; });
+      b.items.forEach(it => { const k = it.len + '|' + window._dsKey(it.a, it.b) + '|' + ((_decoupeNeed[it.ri] || {}).nm || '') + (it.flip ? '|f' : ''); (grp[k] = grp[k] || { n:0, it }).n++; });
       const detail = Object.values(grp).map(({ n, it }) => { const a = endOf(it.a), c = endOf(it.b); const nm = (_decoupeNeed[it.ri] || {}).nm;
-        const sp = shortPair(a, c);
+        const sp = shortPair(a, c) + ((chantOf(a, false) || chantOf(c, false)) ? (it.flip ? ' · <b>dessus en bas</b>' : ' · dessus en haut') : '');
         return `${n} × ${_fmtM(it.len / 1000)}${nm ? ` <span class="dq-nm">${escapeHtml(nm)}</span>` : ''}${sp ? ` <small style="color:var(--ink-soft);font-weight:700;">${sp}</small>` : ''}`; }).join(' + ');
       const pct = b.len ? b.rest / b.len * 100 : 0;
       const cc = pct < 8 ? 'var(--green)' : pct < 20 ? 'var(--wood)' : 'var(--danger)';
@@ -100767,14 +100821,16 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
   // v5.89.1 — dernières cotes de sifflet / désabout, reprises à chaque nouvelle pièce
   const LSL = 'rwood-dc-lastcut';
   const lastCut = () => { try{ return JSON.parse(localStorage.getItem(LSL) || '{}') || {}; }catch(e){ return {}; } };
-  const keepCut = e => { e = endOf(e); if(e.t !== 'sf' && e.t !== 'sfd') return; const l = lastCut(); l[e.t] = e.t === 'sfd' ? { L:+e.L, ab:+e.ab || 0 } : { L:+e.L }; if(e.t === 'sfd') l.sf = { L:+e.L }; else if(l.sfd) l.sfd.L = +e.L; try{ localStorage.setItem(LSL, JSON.stringify(l)); }catch(x){} };
+  const keepCut = e => { e = endOf(e); if(e.t === 'ap'){ const l = lastCut(); l.ap = { ang:e.ang != null ? +e.ang : +spec.pente, d:e.d || '' }; try{ localStorage.setItem(LSL, JSON.stringify(l)); }catch(x){} return; }
+    if(e.t !== 'sf' && e.t !== 'sfd') return; const l = lastCut(); if(e.d) l.d = e.d; l[e.t] = e.t === 'sfd' ? { L:+e.L, ab:+e.ab || 0 } : { L:+e.L }; if(e.t === 'sfd') l.sf = { L:+e.L }; else if(l.sfd) l.sfd.L = +e.L; try{ localStorage.setItem(LSL, JSON.stringify(l)); }catch(x){} };
   window._dsLastCut = lastCut;
   function setType(t){
     if(t === 'mine'){ ed.mineOpen = !ed.mineOpen; draw(); return; }
     const o = cur(); const keep = { s:o.s };
     let n = { t };
-    if(t === 'ap') n.ang = o.ang != null ? o.ang : +spec.pente;
     const lc = lastCut();
+    if(t === 'ap'){ n.ang = (o.t === 'ap' && o.ang != null) ? o.ang : (lc.ap && lc.ap.ang != null ? +lc.ap.ang : +spec.pente); if(o.t === 'ap' && o.d) n.d = o.d; else if(lc.ap && lc.ap.d) n.d = lc.ap.d; }
+    if((t === 'sf' || t === 'sfd') && (o.t === 'sf' || o.t === 'sfd') && o.d) n.d = o.d; else if((t === 'sf' || t === 'sfd') && lc.d) n.d = lc.d;
     if(t === 'sf') n.L = (o.t === 'sf' && o.L) || (lc.sf && lc.sf.L) || o.L || 600;
     if(t === 'sfd'){ n.L = (o.t === 'sfd' && o.L) || (lc.sfd && lc.sfd.L) || o.L || 600; n.ab = (o.t === 'sfd' && o.ab) || (lc.sfd && lc.sfd.ab) || 40; }
     if((t === 'sf' || t === 'sfd') && keep.s) n.s = keep.s;
@@ -100783,9 +100839,9 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
   }
   window._dsType = setType;
   window._dsSide = s => { ed.side = s; ed.mineOpen = false; draw(); };
-  window._dsSet = (k, v) => { const o = cur(); if(k === 's') o.s = v; else { const x = parseFloat(String(v).replace(',', '.')); if(!isFinite(x)) return;
+  window._dsSet = (k, v) => { const o = cur(); if(k === 'd'){ o.d = v; keepCut(o); draw(true); return; } if(k === 's') o.s = v; else { const x = parseFloat(String(v).replace(',', '.')); if(!isFinite(x)) return;
     if(k === 'ang') o.ang = Math.max(0, Math.min(80, x)); if(k === 'L') o.L = Math.max(10, x * 10); if(k === 'ab') o.ab = Math.max(0, Math.min(H() / 2 - 5, x * 10)); }
-    delete o.n; draw(true); };
+    delete o.n; keepCut(o); draw(true); };
   window._dsQty = d => { ed.qty = Math.max(1, Math.min(_decoupeNeed[ed.i].qty, ed.qty + d)); draw(true); };
   window._dsUseMine = k => { const c = mine()[k]; if(!c) return; ed[ed.side] = JSON.parse(JSON.stringify(c.e)); ed.mineOpen = false; draw(); };
   window._dsDelMine = k => { const l = mine(); const c = l[k]; if(!c || !confirm('Supprimer la coupe « ' + c.name + ' » ?')) return; l.splice(k, 1); saveMine(l); draw(); };
@@ -100815,35 +100871,70 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
   };
 
   function drawing(e){
-    // vue de côté du bout choisi, avec poignées : longueur du biais (et abouts)
+    // vue de côté du bout choisi (départ dessiné en miroir), avec poignées ; v6.2.17 : pointe côté dessus ou dessous
     const W = 360, VH = 150, top = 30, bot = 112, h = bot - top;
-    const x0 = 40, xEnd = 300;
+    const x0 = 40, xEnd = 300, mir = ed.side === 'a', X = v => (mir ? W - v : v).toFixed(1);
     const E = endOf(e);
-    if(E.t === 'eq') return `<svg viewBox="0 0 ${W} ${VH}"><rect x="${x0}" y="${top}" width="${xEnd - x0}" height="${h}" fill="#C9B79C" stroke="#2B2118" stroke-width="1.5"/><text x="${W / 2}" y="${bot + 26}" text-anchor="middle" font-size="12" font-weight="800" fill="#7A6E63">Coupe d'équerre — rien à régler</text></svg>`;
-    const len = ext(E); const sc = Math.min(1, 200 / Math.max(len, 1)) * (E.t === 'ap' ? 1 : 1);
-    const px = Math.max(16, Math.min(220, len * (h / H())));   // à l'échelle de la hauteur
+    if(E.t === 'eq') return `<svg viewBox="0 0 ${W} ${VH}"><rect x="${Math.min(+X(x0), +X(xEnd))}" y="${top}" width="${xEnd - x0}" height="${h}" fill="#C9B79C" stroke="#2B2118" stroke-width="1.5"/><text x="${W / 2}" y="${top - 10}" text-anchor="middle" font-size="11" font-weight="900" fill="#E8A23B">▲ DESSUS</text><text x="${W / 2}" y="${bot + 26}" text-anchor="middle" font-size="12" font-weight="800" fill="#7A6E63">Coupe d'équerre — rien à régler</text></svg>`;
+    const len = ext(E);
+    const px = Math.max(16, Math.min(220, len * (h / H())));
     const abp = E.t === 'sfd' ? Math.max(4, (+E.ab || 0) * h / H()) : 0;
-    const xs = xEnd - px;   // début du biais
-    let d, ghost;
-    if(E.t === 'sfd'){
-      d = `M${x0} ${top} H${xs} V${top + abp} L${xEnd} ${bot - abp} V${bot} H${x0} Z`;
-      ghost = `M${xs} ${top} H${W - 6} V${bot} H${xEnd} V${bot - abp} L${xs} ${top + abp} Z`;
-    } else {
-      d = `M${x0} ${top} H${xs} L${xEnd} ${bot} H${x0} Z`;
-      ghost = `M${xs} ${top} H${W - 6} V${bot} H${xEnd} Z`;
-    }
+    const xs = xEnd - px, up = E.d === 'h';
+    const M = pts => 'M' + pts.map(q => X(q[0]) + ' ' + q[1]).join(' L') + ' Z';
+    const d = up ? M([[x0, top], [xEnd, top], [xEnd, top + abp], [xs, bot - abp], [xs, bot], [x0, bot]]) : M([[x0, top], [xs, top], [xs, top + abp], [xEnd, bot - abp], [xEnd, bot], [x0, bot]]);
+    const ghost = up ? M([[xEnd, top], [W - 6, top], [W - 6, bot], [xs, bot], [xs, bot - abp], [xEnd, top + abp]]) : M([[xs, top], [W - 6, top], [W - 6, bot], [xEnd, bot], [xEnd, bot - abp], [xs, top + abp]]);
     const sens = E.t === 'ap' ? '' : E.s === 'p' ? 'à prendre' : E.s === 'r' ? 'à recevoir' : '';
     const ang = E.t === 'ap' ? (E.ang != null ? +E.ang : +spec.pente) : null;
+    const hx = xs, hy = up ? bot - abp : top + abp, ax = xEnd, ay = up ? top + abp : bot - abp;
     return `<svg viewBox="0 0 ${W} ${VH}" id="dsSvg">
       <path d="${ghost}" fill="none" stroke="#7A6E63" stroke-dasharray="5 4"/>
-      <text x="${W - 8}" y="${top - 8}" text-anchor="end" font-size="10.5" font-weight="700" fill="#7A6E63">pièce suivante${E.t === 'ap' ? ' (tête-bêche)' : ' (emboîtée)'}</text>
+      <text x="${mir ? 8 : W - 8}" y="${top - 8}" text-anchor="${mir ? 'start' : 'end'}" font-size="10.5" font-weight="700" fill="#7A6E63">pièce voisine${E.t === 'ap' ? ' (tête-bêche)' : ' (emboîtée)'}</text>
+      <text x="${W / 2}" y="${top - 8}" text-anchor="middle" font-size="11" font-weight="900" fill="#E8A23B">▲ DESSUS</text>
       <path d="${d}" fill="${E.t === 'ap' ? '#EE8A2E' : '#7DB3E8'}" stroke="#2B2118" stroke-width="1.5"/>
-      <text x="${x0 + 8}" y="${(top + bot) / 2 + 4}" font-size="12" font-weight="900" fill="#2B2118">${ed.side === 'a' ? '◀ départ' : 'fin ▶'}${sens ? ' · ' + sens : ''}</text>
-      <path d="M${xs} ${bot + 14} H${xEnd}" stroke="#D9661A" stroke-width="1.5"/><path d="M${xs} ${bot + 9}v10M${xEnd} ${bot + 9}v10" stroke="#D9661A"/>
-      <text x="${(xs + xEnd) / 2}" y="${bot + 32}" text-anchor="middle" font-size="12" font-weight="900" fill="#D9661A">${E.t === 'ap' ? 'aplomb ' + ang + '° → ' + cm(len) : 'sifflet ' + cm(len)}</text>
-      ${E.t === 'sfd' ? `<text x="${xs + 6}" y="${top + abp / 2 + 4}" font-size="10.5" font-weight="800" fill="#2E8B57">about ${cm(+E.ab || 0)}</text>` : ''}
-      <circle class="hd" data-h="len" cx="${xs}" cy="${top + abp}" r="9" fill="#fff" stroke="#D9661A" stroke-width="3"/>
-      ${E.t === 'sfd' ? `<circle class="hd" data-h="ab" cx="${xEnd}" cy="${bot - abp}" r="9" fill="#fff" stroke="#2E8B57" stroke-width="3"/>` : ''}
+      <path d="M${X(xs)} ${up ? bot - abp : top + abp} L${X(xEnd)} ${up ? top + abp : bot - abp}" stroke="${E.t === 'ap' ? '#C62828' : '#1565C0'}" stroke-width="3"/>
+      <text x="${X(x0 + 8)}" y="${(top + bot) / 2 + 4}" text-anchor="${mir ? 'end' : 'start'}" font-size="12" font-weight="900" fill="#2B2118">${mir ? '◀ départ' : 'fin ▶'}${sens ? ' · ' + sens : ''}</text>
+      <path d="M${X(xs)} ${bot + 14} H${X(xEnd)}" stroke="#D9661A" stroke-width="1.5"/><path d="M${X(xs)} ${bot + 9}v10M${X(xEnd)} ${bot + 9}v10" stroke="#D9661A"/>
+      <text x="${X((xs + xEnd) / 2)}" y="${bot + 32}" text-anchor="middle" font-size="12" font-weight="900" fill="#D9661A">${E.t === 'ap' ? 'aplomb ' + ang + '° → ' + cm(len) : 'sifflet ' + cm(len)}</text>
+      ${E.t === 'sfd' ? `<text x="${X(xs + 6)}" y="${(up ? bot - abp / 2 : top + abp / 2) + 4}" text-anchor="${mir ? 'end' : 'start'}" font-size="10.5" font-weight="800" fill="#2E8B57">about ${cm(+E.ab || 0)}</text>` : ''}
+      <circle class="hd" data-h="len" cx="${X(hx)}" cy="${hy}" r="9" fill="#fff" stroke="#D9661A" stroke-width="3"/>
+      ${E.t === 'sfd' ? `<circle class="hd" data-h="ab" cx="${X(ax)}" cy="${ay}" r="9" fill="#fff" stroke="#2E8B57" stroke-width="3"/>` : ''}
+    </svg>`;
+  }
+  /* v6.2.17 — vue 3D (perspective cavalière) de la pièce entière : dessus, sens des coupes, longueur */
+  const secW = () => { const st = (_decoupeStock || []).map(x => String(x.sec || '').match(/(\d+(?:[.,]\d+)?)\s*×\s*(\d+(?:[.,]\d+)?)/)).filter(Boolean).map(m => [parseFloat(m[1].replace(',', '.')), parseFloat(m[2].replace(',', '.'))]);
+    const k = st.find(q => Math.abs(q[1] - H()) < 0.5); return k ? k[0] : st.length ? st[0][0] : Math.round(H() * 0.36); };
+  function view3d(){
+    const it = _decoupeNeed[ed.i]; if(!it) return '';
+    const a = endOf(ed.a), b = endOf(ed.b), h = H(), t = secW(), eL = ext(a), eR = ext(b);
+    const W = 360, sc = Math.min(70 / h, 1.2), mid = 150, Lb = 26;                  // échelle : hauteur ≈ 70 px ; milieu coupé
+    const zoneL = Math.max(eL, h * 0.6) * sc + 28, zoneR = Math.max(eR, h * 0.6) * sc + 28;
+    const k2 = Math.max(0.3, Math.min(1, (W - 60 - zoneL - zoneR - Lb) / Math.max(1, mid)));
+    const Hp = h * sc, ox = t * sc * 0.75, oy = -t * sc * 0.55, x0 = 12, xr = x0 + zoneL + mid * k2 + Lb + zoneR, y0 = 34 - oy;
+    const upL = a.d === 'h', upR = b.d ? b.d === 'h' : (a.d ? !upL : true);
+    const xTL = a.t === 'eq' ? x0 : (upL ? x0 : x0 + eL * sc), xBL = a.t === 'eq' ? x0 : (upL ? x0 + eL * sc : x0);
+    const xTR = b.t === 'eq' ? xr : (upR ? xr : xr - eR * sc), xBR = b.t === 'eq' ? xr : (upR ? xr - eR * sc : xr);
+    const abL = a.t === 'sfd' ? (+a.ab || 0) * sc : 0, abR = b.t === 'sfd' ? (+b.ab || 0) * sc : 0;
+    const P = profPts(xTL, xBL, xTR, xBR, Hp, abL, abR).map(q => [q[0], q[1] + y0]);
+    const pt = q => q[0].toFixed(1) + ' ' + q[1].toFixed(1), off = q => [q[0] + ox, q[1] + oy];
+    const poly = (Q, fill, sw) => `<path d="M${Q.map(pt).join(' L')} Z" fill="${fill}" stroke="#2B2118" stroke-width="${sw || 1.2}" stroke-linejoin="round"/>`;
+    // faces visibles : dessus (chant du haut), bout droit, face avant ; arrière = décalée
+    const topF = [[xTL, y0], [xTR, y0], off([xTR, y0]), off([xTL, y0])];
+    const nR = P.length; let endR = [];
+    const iTR = 1; let iBR = 2; while(iBR < nR && P[iBR][1] < y0 + Hp - 0.01) iBR++;
+    for(let i = iTR; i <= iBR; i++) endR.push(P[i]); endR = endR.concat(endR.slice().reverse().map(off));
+    const brk = x0 + zoneL + mid * k2 / 2;
+    const zig = `<path d="M${brk - 6} ${y0 + oy - 6} l8 ${(Hp - oy + 12) / 4} l-8 ${(Hp - oy + 12) / 4} l8 ${(Hp - oy + 12) / 4} l-8 ${(Hp - oy + 12) / 4}" fill="none" stroke="#fff" stroke-width="7"/><path d="M${brk - 6} ${y0 + oy - 6} l8 ${(Hp - oy + 12) / 4} l-8 ${(Hp - oy + 12) / 4} l8 ${(Hp - oy + 12) / 4} l-8 ${(Hp - oy + 12) / 4}" fill="none" stroke="#7A6E63" stroke-width="1.2"/>`;
+    const cutC = e => e.t === 'ap' ? '#C62828' : '#1565C0';
+    const cutL = a.t !== 'eq' ? `<path d="M${pt([xTL, y0 + abL])} L${pt([xBL, y0 + Hp - abL])}" stroke="${cutC(a)}" stroke-width="3"/>` : '';
+    const cutR = b.t !== 'eq' ? `<path d="M${pt([xTR, y0 + abR])} L${pt([xBR, y0 + Hp - abR])}" stroke="${cutC(b)}" stroke-width="3"/>` : '';
+    const yb = y0 + Hp + 18;
+    return `<svg viewBox="0 0 ${W} ${(yb + 20).toFixed(0)}" style="width:100%;height:auto;display:block">
+      ${poly(topF, '#F3D9A8')}${poly(endR, '#D9B27A')}${poly(P, '#E8C08A', 1.5)}${zig}${cutL}${cutR}
+      <text x="${((xTL + xTR) / 2 + ox / 2).toFixed(1)}" y="${(y0 + oy / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="900" fill="#7A4A12">DESSUS</text>
+      <text x="${x0 + 4}" y="${(y0 + Hp / 2 + 4).toFixed(1)}" font-size="11" font-weight="900" fill="#2B2118">◀ départ</text>
+      <text x="${xr - 4}" y="${(y0 + Hp / 2 + 4).toFixed(1)}" text-anchor="end" font-size="11" font-weight="900" fill="#2B2118">fin ▶</text>
+      <path d="M${xTL < xBL ? xTL : xBL} ${yb - 6} H${Math.max(xTR, xBR)}" stroke="#D9661A" stroke-width="1.4"/>
+      <text x="${((x0 + xr) / 2).toFixed(1)}" y="${yb + 8}" text-anchor="middle" font-size="12" font-weight="900" fill="#D9661A">${_dqShow(it.len)} hors-tout · ${t}×${h}</text>
     </svg>`;
   }
   let dragH = null;
@@ -100852,11 +100943,11 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
     const r = svg.getBoundingClientRect(); const p = { x:(ev.clientX - r.left) / r.width * 360, y:(ev.clientY - r.top) / r.height * 150 };
     const E = cur(); const h = 82;
     if(dragH === 'len'){
-      const px = Math.max(8, Math.min(250, 300 - p.x)); const mm = px * H() / h;
+      const pxx = ed.side === 'a' ? 360 - p.x : p.x; const px = Math.max(8, Math.min(250, 300 - pxx)); const mm = px * H() / h;
       if(E.t === 'ap') E.ang = Math.round(Math.atan(mm / H()) * 180 / Math.PI * 2) / 2;
       else E.L = Math.round(mm / 10) * 10;
-    } else if(dragH === 'ab'){ const abp = Math.max(0, Math.min(h / 2 - 3, 112 - p.y)); E.ab = Math.round(abp * H() / h / 5) * 5; }
-    delete E.n; ev.preventDefault(); draw(true);
+    } else if(dragH === 'ab'){ const abp = Math.max(0, Math.min(h / 2 - 3, E.d === 'h' ? p.y - 30 : 112 - p.y)); E.ab = Math.round(abp * H() / h / 5) * 5; }
+    delete E.n; keepCut(E); ev.preventDefault(); draw(true);
   }
   function onUp(){ dragH = null; window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); }
   function bindDrag(){
@@ -100877,10 +100968,12 @@ body.rw-nozones.rw-novp .field:has(#pointageCustomZone){ display:none !important
       </div>
       <div class="ds-types">${TY.map(([t, n, s]) => `<button class="ds-ty${(t === E.t && !E.n && !ed.mineOpen) || (t === 'mine' && (ed.mineOpen || E.n)) ? ' on' : ''}" onclick="_dsType('${t}')"><svg width="40" height="22">${s}</svg>${n}</button>`).join('')}</div>
       ${ed.mineOpen ? `<div class="ds-mine">${L.length ? L.map((c, k) => `<button onclick="_dsUseMine(${k})">${escapeHtml(c.name)}<i onclick="event.stopPropagation();_dsDelMine(${k})">🗑</i></button>`).join('') : '<span class="hint">Aucune coupe gardée : règle une coupe puis « Garder dans Mes coupes ».</span>'}</div>` : ''}
+      <div class="ds-3d">${view3d()}</div>
       <div class="ds-draw">${drawing(E)}<div class="hint" style="padding:0 6px 4px;">${E.t === 'eq' ? '' : 'Fais glisser le rond orange' + (E.t === 'sfd' ? ' (longueur) et le vert (abouts)' : E.t === 'ap' ? ' pour changer l\'angle' : ' pour la longueur') + '. En pointillés : la pièce qui s\'emboîte.'}</div></div>
       ${E.t === 'ap' ? `<div class="ds-flds">${fld('ang', 'Angle (°)', E.ang != null ? E.ang : spec.pente)}<div class="ds-f"><small>Biais</small><input disabled value="${cm(ext(E))}"></div></div>` : ''}
       ${E.t === 'sf' ? `<div class="ds-flds">${fld('L', 'Longueur sifflet (cm)', Math.round(+E.L) / 10)}</div>` : ''}
       ${E.t === 'sfd' ? `<div class="ds-flds">${fld('L', 'Longueur sifflet (cm)', Math.round(+E.L) / 10)}${fld('ab', 'Abouts (cm)', Math.round(+E.ab || 0) / 10)}</div>` : ''}
+      ${E.t !== 'eq' ? `<div class="ds-sens"><button class="${E.d === 'h' ? 'on' : ''}" onclick="_dsSet('d','h')">▲ Pointe côté dessus</button><button class="${E.d !== 'h' && E.d ? 'on' : ''}" onclick="_dsSet('d','b')">▼ Pointe côté dessous</button></div>` : ''}
       ${(E.t === 'sf' || E.t === 'sfd') ? `<div class="ds-sens"><button class="${E.s === 'r' ? 'on' : ''}" onclick="_dsSet('s','r')">À recevoir</button><button class="${E.s === 'p' ? 'on' : ''}" onclick="_dsSet('s','p')">À prendre</button></div>` : ''}
       ${E.t !== 'eq' ? `<button class="btn btn-outline btn-block" style="margin-top:10px;" onclick="_dsSaveMine()">⭐ Garder dans « Mes coupes »</button>` : ''}
       ${it.qty > 1 ? `<div class="ds-flds" style="align-items:center;"><span style="flex:1;font-weight:800;font-size:13.5px;">Appliquer à</span><span class="st" style="display:flex;gap:6px;align-items:center;"><button class="btn btn-outline" style="min-width:38px;padding:6px;" onclick="_dsQty(-1)">−</button><b style="min-width:44px;text-align:center;">${ed.qty} / ${it.qty}</b><button class="btn btn-outline" style="min-width:38px;padding:6px;" onclick="_dsQty(1)">＋</button></span></div>` : ''}
